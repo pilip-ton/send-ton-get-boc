@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Send TON - Get BOC</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background: #f5f5f5;
+            min-height: 100vh;
+            padding: 20px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        .container {
+            background: white;
+            border-radius: 20px;
+            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
+            max-width: 600px;
+            width: 100%;
+            padding: 40px;
+        }
+        h1 { color: #333; margin-bottom: 30px; font-size: 28px; }
+        .section { margin-bottom: 20px; }
+        label { display: block; color: #555; font-weight: 600; margin-bottom: 8px; font-size: 14px; }
+        input {
+            width: 100%;
+            padding: 12px 16px;
+            border: 2px solid #e0e0e0;
+            border-radius: 10px;
+            font-size: 14px;
+            font-family: monospace;
+        }
+        input:focus { outline: none; border-color: #667eea; }
+        button {
+            width: 100%;
+            padding: 16px;
+            border: none;
+            border-radius: 10px;
+            font-size: 16px;
+            font-weight: 600;
+            cursor: pointer;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            margin-top: 10px;
+            transition: transform 0.2s;
+        }
+        button:hover:not(:disabled) { transform: translateY(-2px); }
+        button:disabled { opacity: 0.5; cursor: not-allowed; }
+        .status {
+            margin-top: 20px;
+            padding: 16px;
+            border-radius: 10px;
+            font-size: 14px;
+        }
+        .status.info { background: #e3f2fd; color: #1976d2; }
+        .status.success { background: #e8f5e9; color: #388e3c; }
+        .status.error { background: #ffebee; color: #d32f2f; }
+        .boc-display {
+            background: #f5f5f5;
+            padding: 12px;
+            border-radius: 8px;
+            font-family: monospace;
+            font-size: 11px;
+            word-break: break-all;
+            margin-top: 10px;
+            max-height: 300px;
+            overflow-y: auto;
+        }
+        .wallet-info {
+            background: #f9f9f9;
+            padding: 16px;
+            border-radius: 10px;
+            margin-bottom: 20px;
+            display: none;
+        }
+        .wallet-info.show { display: block; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>💸 Send TON and get BOC</h1>
+
+        <div id="wallet-info" class="wallet-info">
+            <p><strong>Connected:</strong> <span id="wallet-address"></span></p>
+        </div>
+
+        <div class="section">
+            <label>Recipient Address</label>
+            <input type="text" id="recipient-address" value="UQC8q2EZrAtLEYS_ra1el9XyQGAAHmtJAm6RwqtRCllH6WN_" />
+        </div>
+
+        <button id="connect-btn">Connect Wallet</button>
+        <button id="send-btn" disabled>Send 1 TON</button>
+
+        <div id="status"></div>
+    </div>
+
+    <script src="https://unpkg.com/@tonconnect/ui@latest/dist/tonconnect-ui.min.js"></script>
+    <script type="module">
+        import { toNano } from 'https://cdn.jsdelivr.net/npm/@ton/core@0.56.0/+esm';
+
+        let tonConnectUI;
+        let connectedWallet = null;
+
+        const statusDiv = document.getElementById('status');
+        const sendBtn = document.getElementById('send-btn');
+        const connectBtn = document.getElementById('connect-btn');
+        const walletInfo = document.getElementById('wallet-info');
+        const walletAddress = document.getElementById('wallet-address');
+        const recipientInput = document.getElementById('recipient-address');
+
+        function showStatus(message, type = 'info', boc = null) {
+            let html = `<div class="status ${type}">${message}`;
+            if (boc) {
+                html += `<div class="boc-display">BOC:<br>${boc}</div>`;
+            }
+            html += `</div>`;
+            statusDiv.innerHTML = html;
+        }
+
+        function formatAddress(addr) {
+            return addr.slice(0, 8) + '...' + addr.slice(-6);
+        }
+
+        // Initialize TON Connect
+        tonConnectUI = new TON_CONNECT_UI.TonConnectUI({
+            manifestUrl: 'https://raw.githubusercontent.com/ton-connect/demo-dapp-with-wallet/master/public/tonconnect-manifest.json'
+        });
+
+        tonConnectUI.onStatusChange((wallet) => {
+            if (wallet) {
+                connectedWallet = wallet;
+                walletInfo.classList.add('show');
+                walletAddress.textContent = formatAddress(wallet.account.address);
+                sendBtn.disabled = false;
+                connectBtn.textContent = 'Disconnect';
+                showStatus('✅ Wallet connected!', 'success');
+            } else {
+                connectedWallet = null;
+                walletInfo.classList.remove('show');
+                sendBtn.disabled = true;
+                connectBtn.textContent = 'Connect Wallet';
+                showStatus('Click "Connect Wallet" to start', 'info');
+            }
+        });
+
+        connectBtn.onclick = async () => {
+            if (connectedWallet) {
+                await tonConnectUI.disconnect();
+            } else {
+                await tonConnectUI.openModal();
+            }
+        };
+
+        sendBtn.onclick = async () => {
+            try {
+                sendBtn.disabled = true;
+                
+                const recipient = recipientInput.value.trim();
+                if (!recipient) {
+                    throw new Error('Please enter recipient address');
+                }
+                
+                if (!connectedWallet) {
+                    throw new Error('Wallet not connected');
+                }
+
+                showStatus('📝 Sending transaction...', 'info');
+
+                // Send 1 TON and get BOC
+                const result = await tonConnectUI.sendTransaction({
+                    validUntil: Math.floor(Date.now() / 1000) + 600,
+                    messages: [{
+                        address: recipient,
+                        amount: toNano('1').toString() // 1 TON
+                    }]
+                });
+
+                const boc = result.boc;
+                
+                showStatus('✅ Transaction sent!', 'success', boc);
+                console.log('BOC:', boc);
+
+            } catch (error) {
+                console.error('❌ Error:', error);
+                showStatus(`❌ Error: ${error.message}`, 'error');
+            } finally {
+                sendBtn.disabled = false;
+            }
+        };
+
+        // Initial status
+        if (tonConnectUI.wallet) {
+            connectedWallet = tonConnectUI.wallet;
+            walletInfo.classList.add('show');
+            walletAddress.textContent = formatAddress(connectedWallet.account.address);
+            sendBtn.disabled = false;
+            connectBtn.textContent = 'Disconnect';
+        } else {
+            showStatus('Click "Connect Wallet" to start', 'info');
+        }
+    </script>
+</body>
+</html>
+
